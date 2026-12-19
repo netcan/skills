@@ -1,0 +1,48 @@
+# godsme-cpp
+
+一个面向日常 C++ 开发的 Codex 技能。它从真实调用点出发，帮助 Agent 判断需求改变了哪条规则、哪些代码应该一起改，以及用什么测试证明改动有效。
+
+例如，一个接口返回 `std::string_view`，新需求要把结果交给稍后执行的日志任务。先确认原对象何时销毁，再决定是否要给日志任务一份独立快照。已有的同步调用仍可借用数据，调度方式也无需跟着改变。
+
+## 使用
+
+```text
+$godsme-cpp 请实现这个需求，保留现有接口，补上最容易出错的边界测试。
+$godsme-cpp 审查当前 diff，重点看对象生命周期和异常路径，给出具体触发条件。
+```
+
+[技能入口](skills/godsme-cpp/SKILL.md)按任务选读四份本地参考。每份都包含一个独立可编译的 C++17 示例，实际开发沿用目标项目的语言版本和约束。
+
+| 参考 | 核心问题 |
+| --- | --- |
+| [接口、容器与角色](skills/godsme-cpp/references/boundaries.md) | 哪些规则由容器维护，哪些选择留给调用者？ |
+| [对象模型与资源](skills/godsme-cpp/references/objects.md) | 谁拥有返回值，什么时候失效，失败后谁清理？ |
+| [多态、泛型与编译期计算](skills/godsme-cpp/references/generic.md) | 哪些结构可以静态推导，哪些决策留到运行时？ |
+| [异步流程与状态](skills/godsme-cpp/references/async.md) | 结果、超时和取消如何只完成一次？ |
+
+## 本地安装与维护
+
+在 macOS 或 Linux 上，首次安装可将技能目录链接到 Codex。若目标位置已有同名技能，先核对已有内容。
+
+```sh
+git clone https://github.com/netcan/godsme-cpp.git
+cd godsme-cpp
+skills_dir="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$skills_dir"
+target="$skills_dir/godsme-cpp"
+if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+    ln -s "$(pwd)/skills/godsme-cpp" "$target"
+fi
+```
+
+链接指向本地工作区。直接编辑 `skills/godsme-cpp/`，在新会话中试用。移动仓库时需要更新链接。若不使用符号链接，也可单独复制这个目录，技能运行无需联网。
+
+在仓库根目录执行以下命令，从已提交的版本生成独立技能包。
+
+```sh
+git archive --format=zip --output=../godsme-cpp.zip HEAD:skills godsme-cpp
+```
+
+## 来源
+
+本项目由 netcan 独立整理，设计思路来自袁英杰（godsme）的技术文章、现代 C++ 教程与开源实践。示例针对通用工程问题重新编写。
