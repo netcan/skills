@@ -1,0 +1,4 @@
+interface:
+  display_name: "变化驱动的 C++ 设计与实现"
+  short_description: "从调用者和实际变化出发，设计、实现、重构与审查高质量 C++ 代码"
+  default_prompt: "请用 $godsme-cpp 处理这个 C++ 任务，从调用方式、变化方向和对象生命周期出发，验证关键行为。"
