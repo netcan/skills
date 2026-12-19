@@ -70,9 +70,7 @@ struct Download {
 
 enum class Admission { queued, invalid_input, target_busy };
 
-class DownloadQueue {
-    std::deque<Download> pending_;
-public:
+struct DownloadQueue {
     [[nodiscard]] Admission enqueue(Url source, Destination target,
                                     Options options = {}) {
         if (source.value.empty() || target.value.empty() || options.timeout <= 0ms)
@@ -89,6 +87,9 @@ public:
         pending_.pop_front();
         return job;
     }
+
+private:
+    std::deque<Download> pending_;
 };
 
 int main() {

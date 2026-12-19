@@ -9,7 +9,7 @@
 | 构造后每处都按顺序调一串 setter | 构造和使用之间有半成品 | 让必需数据进入构造函数。输入可失败时先解析和校验，再交给工厂 |
 | 多处读取状态、判断、写回关联字段 | 增加一个条件要同步改多处，失败可能只写了一半 | 把判断和提交放进拥有状态的操作，返回调用者需要的结果 |
 | 把 setter 改成同义的 update，参数仍允许任意改状态 | 调用者仍需知道全部迁移规则 | 用调用者的目的命名，如 `finish(report)`，由实现检查能否执行 |
-| 对每个字段只做原样读写，没有跨字段业务约束 | 样板接口增加维护成本 | 内部数据记录直接用具名成员。已有公开 API、生成代码或绑定协议按兼容要求保留 |
+| 对每个字段只做原样读写，没有跨字段业务约束 | 机械的 getter/setter 暴露不稳定细节（违背 Tell, Don't Ask）；但在领域对象中直接暴露字段也会丧失演进弹性 | 无约束的边界 DTO/配置解析结果或固定 C 结构体可直接用具名成员；领域对象优先暴露稳定契约（即便稳定查询如 `get_id()` 也可配合类型别名隐藏表示），仅在需求确需变更稳定属性时提供 setter。已有公开 API、生成代码或绑定协议按兼容要求保留 |
 | 只有一个表示“开启”的独立开关，需求允许随时切换 | 过度建模会让简单调用变复杂 | 允许 `set_enabled(bool)`。若切换涉及资源申请或失败，再表达启动和停止语义 |
 | 私有函数里反复对指针参数判空并写不可达的错误分支 | 产生大量无法覆盖的防御性死代码 | 改用引用表达非空前提，把空值检查收口到系统边界 |
 | 同为数值的不同业务量纲（如长度、体积）共用同一类型或无类型枚举 | 编译期无法拦截跨量纲误算或非法枚举值 | 用独立类型或不同模板参数（如 `Quantity<LengthUnit>`）做编译期隔离 |
@@ -18,7 +18,7 @@
 
 ## 一条数据的字段和一批数据的索引分开选
 
-先列举两个真实的键。若键是程序约定的字段名，错误拼写应该尽量在编译期被发现。若键是输入中的租户、任务编号或用户标签，要考虑它们在运行时如何增加、查找和删除。固定的字段也能装下动态集合，例如 `struct JobSpec { std::chrono::milliseconds timeout; std::vector<std::string> tags; };`。
+先列举两个真实的键。若键是程序约定的字段名，错误拼写应该尽量在编译期被发现。若键是输入中的租户、任务编号或用户标签，要考虑它们在运行时如何增加、查找和删除。固定字段的边界配置记录也能装下动态集合，例如 `struct JobSpec { std::chrono::milliseconds timeout; std::vector<std::string> tags; };`；进入领域内部后，应按[接口、容器与角色](boundaries.md)把集合收进拥有业务规则的类型，避免裸容器在模块间透传。
 
 | 真实需求 | 先考虑 | 要检查的边界 |
 |---|---|---|
@@ -70,9 +70,7 @@ static_assert(!std::is_constructible_v<Report, int>);
 
 enum class Finish { ok, unknown, already_done, invalid_duration };
 
-class Job {
-    std::optional<Report> report_;
-public:
+struct Job {
     [[nodiscard]] Finish finish(Report report) {
         if (report_) return Finish::already_done;
         if (report.elapsed.count() < 0) return Finish::invalid_duration;
@@ -81,11 +79,12 @@ public:
     }
 
     std::optional<Report> report() const { return report_; }
+
+private:
+    std::optional<Report> report_;
 };
 
-class Jobs {
-    std::map<JobId, Job> jobs_;
-public:
+struct Jobs {
     bool add(JobId id) { return jobs_.try_emplace(id).second; }
 
     [[nodiscard]] Finish finish(JobId id, Report report) {
@@ -105,6 +104,9 @@ public:
         if (it == jobs_.end()) return std::nullopt;
         return it->second.report();
     }
+
+private:
+    std::map<JobId, Job> jobs_;
 };
 
 int main() {
@@ -132,6 +134,6 @@ int main() {
 }
 ```
 
-这里用双参数构造函数区分“忘记提供耗时”和“耗时确实是零”。若只声明两个公开字段，聚合初始化 `Report{0}` 会把遗漏的耗时初始化为零。验证接口时，将 `Job job; job.finish({0});` 和 `Job job; job.finish({});` 分别放入独立的编译用例，确认两者都因无法构造报告而失败。保留上面的 `0ms` 正例。负耗时属于值域错误，由 `finish` 拒绝，随后仍能正常提交。
+示例统一使用 `struct` 并将公开接口前置、私有实现后置（遵循《STRUCT vs. CLASS》）。这里 `Report` 作为构造后不再修改的值，用双参数构造函数区分“忘记提供耗时”和“耗时确实是零”。若只声明两个公开字段，聚合初始化 `Report{0}` 会把遗漏的耗时初始化为零。验证接口时，将 `Job job; job.finish({0});` 和 `Job job; job.finish({});` 分别放入独立的编译用例，确认两者都因无法构造报告而失败。保留上面的 `0ms` 正例。负耗时属于值域错误，由 `finish` 拒绝，随后仍能正常提交。
 
 这里 `report_for` 只回答“有没有可展示的报告”，未知和未完成都返回空。若调用方必须区分两者，改用明确的查询结果。若以后允许取消且要记录原因，重新评估 `variant<Pending, Report, Cancelled>`。若只有一个调用点且任务无需独立维护规则，可把操作直接放到任务簿里。不要从这个例子推出每张表都要套两层类。

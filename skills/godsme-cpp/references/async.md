@@ -26,10 +26,7 @@
 
 enum class Outcome { done, timeout, cancelled };
 
-class Wait {
-    unsigned id_ = 0;
-    std::function<void(Outcome)> notify_;
-public:
+struct Wait {
     bool start(unsigned id, std::function<void(Outcome)> callback) {
         if (notify_ || !callback) return false;
         id_ = id;
@@ -43,6 +40,10 @@ public:
         callback(result);
         return true;
     }
+
+private:
+    unsigned id_ = 0;
+    std::function<void(Outcome)> notify_;
 };
 
 int main() {

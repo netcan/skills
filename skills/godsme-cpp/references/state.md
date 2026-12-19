@@ -47,10 +47,7 @@ bool accept(Seq n) {
 using Seq = std::uint64_t;
 struct Stats { std::uint64_t accepted = 0; };
 
-class Connection {
-    Stats& stats_;
-    std::optional<Seq> last_;
-public:
+struct Connection {
     explicit Connection(Stats& stats) : stats_(stats) {}
     Connection(const Connection&) = delete;
     Connection& operator=(const Connection&) = delete;
@@ -61,6 +58,10 @@ public:
         ++stats_.accepted;
         return true;
     }
+
+private:
+    Stats& stats_;
+    std::optional<Seq> last_;
 };
 
 int main() {
@@ -86,7 +87,7 @@ int main() {
 
 ## 真正需要进程级状态时
 
-判断单例或全局访问的尺子是**稳定性**而非形式教条：耦合的根源不在“全局”或“唯一”，而在暴露了不稳定的实现细节、职责膨胀成上帝类，或实例数未来可能从 1 变为 N。若服务本身单一职责、API 稳定且本质上进程唯一（例如日志），强行层层依赖注入反而增加复杂度和指针开销，需权衡得失。确需进程级状态时，先说清共享它解决的实际需求（例如外部库只允许进程级初始化一次），然后检查三件事。
+判断单例或全局访问的尺子是**稳定性**而非形式教条：耦合的根源不在“全局”或“唯一”，而在暴露了不稳定的实现细节、职责膨胀成上帝类，或实例数未来可能从 1 变为 N。若服务本身单一职责、API 稳定且本质上进程唯一（例如日志），强行层层依赖注入反而增加复杂度和指针开销，需权衡得失。确需进程级单例时，优先用局部静态对象返回引用（`static Foo& instance()`），避免动态分配失败和调用端判空；先说清共享它解决的实际需求（例如外部库只允许进程级初始化一次），然后检查三件事。
 
 1. 谁负责初始化和失败处理？并发首次调用能否看到半初始化的状态？
 2. 哪些读写需要一起生效？选择串行执行器、锁或满足该契约的原子操作。测试两个独立使用者是否恰好共享预期的部分。

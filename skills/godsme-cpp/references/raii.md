@@ -33,21 +33,21 @@ trace.end();
 #include <stdexcept>
 #include <type_traits>
 
-class Trace {
-    int depth_ = 0;
-public:
-    class Section {
-        friend class Trace;
-        Trace& owner_;
-        explicit Section(Trace& owner) noexcept : owner_(owner) {
-            ++owner_.depth_;
-        }
-    public:
+struct Trace {
+    struct Section {
         Section(const Section&) = delete;
         Section& operator=(const Section&) = delete;
         Section(Section&&) = delete;
         Section& operator=(Section&&) = delete;
         ~Section() noexcept { --owner_.depth_; }
+
+    private:
+        friend struct Trace;
+        explicit Section(Trace& owner) noexcept : owner_(owner) {
+            ++owner_.depth_;
+        }
+
+        Trace& owner_;
     };
 
     Trace() = default;
@@ -55,6 +55,9 @@ public:
     Trace& operator=(const Trace&) = delete;
     [[nodiscard]] Section begin_section() & noexcept { return Section{*this}; }
     int depth() const noexcept { return depth_; }
+
+private:
+    int depth_ = 0;
 };
 
 void render(Trace& trace, bool ready, bool fail) {
@@ -122,10 +125,7 @@ struct Db {
     }
 };
 
-class Transaction {
-    Db* db_;
-    explicit Transaction(Db& db) noexcept : db_(&db) {}
-public:
+struct Transaction {
     [[nodiscard]] static std::optional<Transaction> start(Db& db) noexcept {
         if (!db.begin()) return std::nullopt;
         return Transaction{db};
@@ -145,6 +145,11 @@ public:
     ~Transaction() noexcept {
         if (db_) db_->rollback();
     }
+
+private:
+    explicit Transaction(Db& db) noexcept : db_(&db) {}
+
+    Db* db_;
 };
 
 bool save(Db& db, bool valid) {
