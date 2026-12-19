@@ -4,6 +4,8 @@
 
 方案冲突时，按[简单设计](skills/godsme-cpp/references/simple-design.md)的优先级取舍。先满足验收条件，再减少同一规则的重复实现，然后让意图更清晰。前三项相当时，选择需要维护的代码元素更少的方案。
 
+划分职责时，用[正交设计](skills/godsme-cpp/references/orthogonal-design.md)判断一次变化应该影响哪里。例如，改动慢下载的判定阈值时，不应改动报表格式。换一种显示方式时，也不应重写筛选规则。
+
 ## 从一个批量下载工具说起
 
 每个下载任务结束时，程序要记录结果码和耗时。同一个任务只能提交一次结果。
@@ -52,6 +54,7 @@ auto first = jobs.lower_bound(5);  // 指向 9 号任务，若没有符合条件
 
 ```text
 $godsme-cpp 按简单设计原则比较这两个方案，指出哪条规则值得复用、哪层抽象可以省掉。
+$godsme-cpp 用正交设计检查这次改动，指出哪些规则需要同步修改，哪些可以独立变化，并用测试验证。
 $godsme-cpp 请实现这个需求，保留现有接口，补上最容易出错的边界测试。
 $godsme-cpp 检查手工配对的 begin/end，改用 RAII 管理清理责任，保留需要报告失败的显式提交。
 $godsme-cpp 检查全局变量、单例和局部静态状态，验证同一线程上两个实例交错运行时能否保持独立。
@@ -59,15 +62,16 @@ $godsme-cpp 检查调用方是否依赖 setter 顺序，区分 map 中的固定�
 $godsme-cpp 审查当前 diff，重点看对象生命周期和异常路径，给出具体触发条件。
 ```
 
-使用 DeepSeek 等模型时，先确认宿主工具是否加载了技能。若工具只支持自定义指令，可将 `SKILL.md` 正文放入项目指令，再按下表附上相关参考。讨论是否需要抽象时，优先附上 `references/simple-design.md`。
+使用 DeepSeek 等模型时，先确认宿主工具是否加载了技能。若工具只支持自定义指令，可将 `SKILL.md` 正文放入项目指令，再按下表附上相关参考。比较方案时可附上 `references/simple-design.md`，划分模块时可附上 `references/orthogonal-design.md`。
 
 ## 按问题查阅
 
-[技能入口](skills/godsme-cpp/SKILL.md)按任务选读八份本地参考。共九个独立可编译的 C++17 示例，实际开发沿用目标项目的语言版本和约束。
+[技能入口](skills/godsme-cpp/SKILL.md)按任务选读九份本地参考。共十个独立可编译的 C++17 示例，实际开发沿用目标项目的语言版本和约束。
 
 | 参考 | 核心问题 |
 | --- | --- |
 | [简单设计与方案取舍](skills/godsme-cpp/references/simple-design.md) | 满足需求、消除重复、清晰表达和减少代码元素发生冲突时，如何选？ |
+| [正交设计与变化范围](skills/godsme-cpp/references/orthogonal-design.md) | 模块怎么分、接口怎么定，才能让一次变化只影响相关代码？ |
 | [RAII 与成对操作](skills/godsme-cpp/references/raii.md) | 哪些操作交给析构函数，哪些结果必须显式检查？ |
 | [状态归属与隐藏依赖](skills/godsme-cpp/references/state.md) | 哪些状态属于单个实例，哪些必须共享，谁负责初始化与清理？ |
 | [领域建模与容器选型](skills/godsme-cpp/references/modeling.md) | 哪些字段应一起更新？键是固定字段名还是运行时数据？ |
