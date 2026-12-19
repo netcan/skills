@@ -89,7 +89,7 @@ int main() {
 - 编译期分支用 `if constexpr`，参数包归约可用折叠表达式。推导能去掉重复类型信息时考虑类模板实参推导，检查结果类型和寿命。
 - 目标支持 C++20/23 时，可用 Concepts/`requires` 代替复杂 SFINAE、用 `std::span` 代替指针加长度、在无歧义处使用指定初始化器、用 `std::expected` 表达值或错误。
 - 已有通用调用需求时，`std::invoke` 可统一可调用对象和成员指针，`std::apply` 可展开元组。一个普通调用已经足够时就保持原样。
-- 涉及资源、借用或泛型约束时，分别参阅 [RAII](raii.md)、[对象语义](objects.md) 和 [泛型](generic.md)。
+- 涉及资源、借用或多态/泛型约束时，分别参阅 [RAII](raii.md)、[对象语义](objects.md) 和 [多态与泛型](polymorphism.md)。
 
 ## 验证改动
 
