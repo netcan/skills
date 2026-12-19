@@ -8,16 +8,18 @@
 
 ```text
 $godsme-cpp 请实现这个需求，保留现有接口，补上最容易出错的边界测试。
+$godsme-cpp 检查全局变量、单例和局部静态状态，验证同一线程上两个实例交错运行时能否保持独立。
 $godsme-cpp 检查调用方是否依赖 setter 顺序，区分 map 中的固定字段和动态键，给出最小改法。
 $godsme-cpp 审查当前 diff，重点看对象生命周期和异常路径，给出具体触发条件。
 ```
 
-[技能入口](skills/godsme-cpp/SKILL.md)按任务选读五份本地参考。每份都包含一个独立可编译的 C++17 示例，实际开发沿用目标项目的语言版本和约束。
+[技能入口](skills/godsme-cpp/SKILL.md)按任务选读六份本地参考。每份都包含一个独立可编译的 C++17 示例，实际开发沿用目标项目的语言版本和约束。
 
-使用 DeepSeek 等模型时，先确认宿主工具是否加载了技能。若工具只支持自定义指令，可将 `SKILL.md` 正文放入项目指令，处理 getter/setter 或容器选型时再附上 `references/modeling.md`。仅输入技能名无法让未加载技能的模型获得这些规则。
+使用 DeepSeek 等模型时，先确认宿主工具是否加载了技能。若工具只支持自定义指令，可将 `SKILL.md` 正文放入项目指令，处理全局状态时附上 `references/state.md`，处理 getter/setter 或容器选型时附上 `references/modeling.md`。仅输入技能名无法让未加载技能的模型获得这些规则。
 
 | 参考 | 核心问题 |
 | --- | --- |
+| [状态归属与隐藏依赖](skills/godsme-cpp/references/state.md) | 哪些状态属于单个实例，哪些必须共享，谁负责初始化与清理？ |
 | [领域建模与容器选型](skills/godsme-cpp/references/modeling.md) | 哪些字段应一起更新？键是固定字段名还是运行时数据？ |
 | [接口、容器与角色](skills/godsme-cpp/references/boundaries.md) | 哪些规则由容器维护，哪些选择留给调用者？ |
 | [对象模型与资源](skills/godsme-cpp/references/objects.md) | 谁拥有返回值，什么时候失效，失败后谁清理？ |
