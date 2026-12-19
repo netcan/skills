@@ -1,12 +1,14 @@
-# godsme-cpp
+# netcan/skills
 
-一个用于 C++ 开发、重构和代码审查的 Codex 技能。
+个人维护的 Codex 技能集合。每个技能都位于 `skills/<技能名>/`，可单独安装和使用。
 
-[阅读技能说明与设计原则](skills/godsme-cpp/SKILL.md) · [浏览专题与 C++ 示例](skills/godsme-cpp/references/)
+| 技能 | 用途 | 参考 |
+| --- | --- | --- |
+| [godsme-cpp](skills/godsme-cpp/SKILL.md) | C++ 开发、重构和代码审查 | [专题与 C++ 示例](skills/godsme-cpp/references/) |
 
 ## 使用
 
-安装后，在新的 Codex 会话中输入类似这样的请求。
+以 `godsme-cpp` 为例，安装后在新的 Codex 会话中输入类似这样的请求。
 
 ```text
 $godsme-cpp 审查当前 diff，指出最容易误用的接口，给出触发问题的调用和最小修复。
@@ -19,8 +21,8 @@ $godsme-cpp 审查当前 diff，指出最容易误用的接口，给出触发问
 在 macOS 或 Linux 上，首次安装可将技能目录链接到 Codex。若目标位置已有同名技能，先核对已有内容。
 
 ```sh
-git clone https://github.com/netcan/godsme-cpp.git
-cd godsme-cpp
+git clone https://github.com/netcan/skills.git
+cd skills
 skills_dir="${CODEX_HOME:-$HOME/.codex}/skills"
 mkdir -p "$skills_dir"
 target="$skills_dir/godsme-cpp"

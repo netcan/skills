@@ -92,4 +92,4 @@ description: 用袁英杰（godsme）的简单设计与正交设计方法开发�
 
 本技能由罗能提炼自袁英杰的技术文章、现代 C++ 教程和开源实现。参考随技能提供，示例为独立编写的 C++17 程序。应用时直接使用本地规则和目标工程的事实，无需访问原文或下载示例项目。
 
-项目仓库 [netcan/godsme-cpp](https://github.com/netcan/godsme-cpp/)
+项目仓库 [netcan/skills](https://github.com/netcan/skills/)
