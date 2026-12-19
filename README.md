@@ -21,10 +21,13 @@ job.setResultCode(0);
 job.setElapsed(100ms);
 ```
 
-把结果码和耗时放进一份报告，让调用方一次提交。
+把结果码和耗时放进一份报告，让调用方一次提交。构造函数要求传入两项，漏写耗时的 `job.finish({0})` 无法编译，明确传入 `0ms` 则有效。
 
 ```cpp
 struct Report {
+    Report(int result, std::chrono::milliseconds duration)
+        : code(result), elapsed(duration) {}
+
     int code;
     std::chrono::milliseconds elapsed;
 };

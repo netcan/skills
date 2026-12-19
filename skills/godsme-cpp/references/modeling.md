@@ -32,7 +32,7 @@
 
 ## 把字符串字段表改成有序任务簿
 
-任务按动态编号登记。读未知编号不能创建任务。需要从某个编号起查第一条已登记任务，所以保留有序索引。耗时允许为零，负值无效。已完成的报告不能被第二次写入覆盖。
+任务按动态编号登记。读未知编号不能创建任务。需要从某个编号起查第一条已登记任务，所以保留有序索引。提交时必须同时给出结果码和耗时。耗时允许为零，负值无效。已完成的报告不能被第二次写入覆盖。
 
 下面的反例会在读取时创建记录，也允许“已完成但没有报告”。若调用者还要解释空字符串、单位和重复完成，规则会继续分散。
 
@@ -52,19 +52,26 @@ if (fields["done"] != "true") {
 #include <chrono>
 #include <map>
 #include <optional>
+#include <type_traits>
 
 using JobId = unsigned;
 struct Report {
+    Report(int result, std::chrono::milliseconds duration)
+        : code(result), elapsed(duration) {}
+
     int code;
     std::chrono::milliseconds elapsed;
 };
+
+static_assert(!std::is_default_constructible_v<Report>);
+static_assert(!std::is_constructible_v<Report, int>);
 
 enum class Finish { ok, unknown, already_done, invalid_duration };
 
 class Job {
     std::optional<Report> report_;
 public:
-    Finish finish(Report report) {
+    [[nodiscard]] Finish finish(Report report) {
         if (report_) return Finish::already_done;
         if (report.elapsed.count() < 0) return Finish::invalid_duration;
         report_ = report;
@@ -79,7 +86,7 @@ class Jobs {
 public:
     bool add(JobId id) { return jobs_.try_emplace(id).second; }
 
-    Finish finish(JobId id, Report report) {
+    [[nodiscard]] Finish finish(JobId id, Report report) {
         auto it = jobs_.find(id);
         if (it == jobs_.end()) return Finish::unknown;
         return it->second.finish(report);
@@ -122,5 +129,7 @@ int main() {
     assert(saved && saved->code == 0 && saved->elapsed == 0ms);
 }
 ```
+
+这里用双参数构造函数区分“忘记提供耗时”和“耗时确实是零”。若只声明两个公开字段，聚合初始化 `Report{0}` 会把遗漏的耗时初始化为零。验证接口时，将 `Job job; job.finish({0});` 和 `Job job; job.finish({});` 分别放入独立的编译用例，确认两者都因无法构造报告而失败。保留上面的 `0ms` 正例。负耗时属于值域错误，由 `finish` 拒绝，随后仍能正常提交。
 
 这里 `report_for` 只回答“有没有可展示的报告”，未知和未完成都返回空。若调用方必须区分两者，改用明确的查询结果。若以后允许取消且要记录原因，重新评估 `variant<Pending, Report, Cancelled>`。若只有一个调用点且任务无需独立维护规则，可把操作直接放到任务簿里。不要从这个例子推出每张表都要套两层类。
