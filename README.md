@@ -1,8 +1,50 @@
 # godsme-cpp
 
-一个面向日常 C++ 开发的 Codex 技能。它从真实调用点出发，帮助 Agent 判断需求改变了哪条规则、哪些代码应该一起改，以及用什么测试证明改动有效。
+`godsme-cpp` 是一个用于 C++ 开发、重构和代码审查的 Codex 技能。它引导 Agent 从调用者的需求出发，判断一条规则该由谁维护，再用测试验证改动。
 
-例如，任务完成时必须同时记录结果码和耗时。让调用方执行一次 `job.finish(report)`，由任务拒绝重复完成或无效耗时。报告里的固定字段用具名成员。如果还要从某个任务编号开始按序查找，外层索引仍可以用 `std::map`。
+## 从一个批量下载工具说起
+
+每个下载任务结束时，程序要记录结果码和耗时。同一个任务只能提交一次结果。
+
+### 谁来保证任务完成时信息齐全？
+
+如果调用方要分三步更新任务，漏掉最后一步就会留下一个“已完成却没有耗时”的任务。
+
+```cpp
+using namespace std::chrono_literals;
+job.setFinished(true);
+job.setResultCode(0);
+job.setElapsed(100ms);
+```
+
+把结果码和耗时放进一份报告，让调用方一次提交。
+
+```cpp
+struct Report {
+    int code;
+    std::chrono::milliseconds elapsed;
+};
+
+// 下载成功，耗时 100 毫秒
+auto status = job.finish(Report{0, 100ms});
+```
+
+`Job` 检查耗时是否为负、是否已经收过报告。只有检查通过才保存报告。**有报告就表示任务已完成**，因此可以去掉单独的 `finished` 标志。
+
+### 什么时候才需要 `std::map`？
+
+一份报告的字段是固定的。用 `Report` 后，编译器能检查字段名和类型，调用者也能直接看出耗时的单位。
+
+查找任务时，编号才是需要按大小排序的键。假设任务列表里只有 4 号和 9 号。用户想看编号从 5 开始的任务，即使 5 号不存在，也应该从 9 号开始显示。
+
+```cpp
+std::map<JobId, Job> jobs;
+jobs.try_emplace(4);
+jobs.try_emplace(9);
+auto first = jobs.lower_bound(5);  // 指向 9 号任务，若没有符合条件的任务则返回 end()
+```
+
+这里 `Report` 描述一份结果，`Job` 负责何时接受结果，`std::map` 负责按编号查找任务。参见[完整的 C++17 实现与测试](skills/godsme-cpp/references/modeling.md#把字符串字段表改成有序任务簿)。
 
 ## 使用
 
@@ -14,9 +56,11 @@ $godsme-cpp 检查调用方是否依赖 setter 顺序，区分 map 中的固定�
 $godsme-cpp 审查当前 diff，重点看对象生命周期和异常路径，给出具体触发条件。
 ```
 
-[技能入口](skills/godsme-cpp/SKILL.md)按任务选读七份本地参考。共八个独立可编译的 C++17 示例，实际开发沿用目标项目的语言版本和约束。
-
 使用 DeepSeek 等模型时，先确认宿主工具是否加载了技能。若工具只支持自定义指令，可将 `SKILL.md` 正文放入项目指令，处理配对操作时附上 `references/raii.md`，处理全局状态时附上 `references/state.md`，处理 getter/setter 或容器选型时附上 `references/modeling.md`。仅输入技能名无法让未加载技能的模型获得这些规则。
+
+## 按问题查阅
+
+[技能入口](skills/godsme-cpp/SKILL.md)按任务选读七份本地参考。共八个独立可编译的 C++17 示例，实际开发沿用目标项目的语言版本和约束。
 
 | 参考 | 核心问题 |
 | --- | --- |
