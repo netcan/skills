@@ -63,18 +63,45 @@ int main() {
 
 ### 多角色共享身份时：继承树倒置优于委托
 
-当多个角色共享同一对象身份与寿命，且最终组合对象类**不含自身业务逻辑**（仅做角色装配，不对基类形成白盒耦合）时，袁英杰在《小类，大对象：C++》中明确主张**多重继承（继承树倒置）优于委托**：
+当多个角色共享同一对象身份与寿命，且最终组合对象类**不含自身业务逻辑**（仅做角色装配，不对基类形成白盒耦合）时，**多重继承（继承树倒置）优于委托**：
 
 - **组合与调用更简洁**：无需为每个角色编写转发（Middle Man）或角色 getter，对象自动转为各角色接口；代价是语言上无法阻止客户看见具体角色基类，需靠约定只按抽象角色访问。
-- **内存与装配成本更低**：角色间依赖改用纯虚工厂方法（如 `USE_ROLE` 声明依赖、`IMPL_ROLE` 实现依赖），无论依赖多少其他角色都只共享一个 `vptr`，消除角色构造顺序问题；每个角色 getter 在对象类只需实现一次（`Once For All`），外部角色也在对象构造时注入一次即可。
+- **内存与装配成本更低**：角色间依赖改用纯虚工厂方法（不持有引用成员），无论依赖多少其他角色都只共享一个 `vptr`，消除角色构造顺序问题；每个角色获取函数在对象类只需实现一次（`Once For All`），外部角色也在对象构造时注入一次即可。
 - **菱形继承不用 `virtual` 继承**：先避免不合理的菱形；若设计上自然产生，每个角色需要独立副本时就各自保留，需要共享数据时则改用委托。
 - **何时改回委托**：角色拥有独立身份或不同生命周期时，或性能剖析确实证明热点处直接引用优于虚函数 getter 时。
+
+```cpp
+struct Notifier {
+    virtual void notify(int code) = 0;
+    virtual ~Notifier() = default;
+};
+
+struct Worker {
+    void run(int code) { get_notifier().notify(code); }
+    virtual ~Worker() = default;
+
+private:
+    virtual Notifier& get_notifier() = 0;  // 仅声明依赖，不占引用成员空间
+};
+
+struct Logger : Notifier {
+    void notify(int code) override { last_code = code; }
+    int last_code = 0;
+};
+
+struct Session : Worker, Logger {
+private:
+    Notifier& get_notifier() override { return *this; }  // Once For All
+};
+```
+
+若代码库里这类角色装配很普遍，可用一对薄宏收敛样板（例如 `#define USE_ROLE(Role) virtual Role& get_##Role() = 0`、`#define IMPL_ROLE(Role) Role& get_##Role() override { return *this; }`）；若需要只读访问，再补充对应的 `const` 重载。
 
 在内存受限的系统中，可以把组合后的大对象作为整体放入对象池，避免为每个小角色单独分配内存并提升数据局部性。选型时在目标平台比较对象大小、分配次数和访问成本。构造和析构期间，避免调用依赖其他角色已就绪的虚函数。
 
 ### 私有继承：内部 IS-A，外部隐藏
 
-《The Virtues Of Bastard》指出，`private` 继承在外部隐藏了基类关系，但在类内部仍然保有 `IS-A` 关系。它适合以下场景：
+`private` 继承在外部隐藏了基类关系，但在类内部仍然保有 `IS-A` 关系。它适合以下场景：
 
 - **实现内部回调接口（“越狱”）**：如对象自身 `private` 继承定时器或监听接口并把 `this` 注册给服务，既不污染公开 API，也避免额外派生类或 `friend` 破坏封装。
 - **部分暴露接口（反扩展）**：用 `using Base::f;` 复用所需方法，省去机械的委托转发代码。
