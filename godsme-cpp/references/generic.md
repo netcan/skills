@@ -1,5 +1,7 @@
 # 让选择发生在合适的时刻
 
+`if-else`、`switch-case`、重载、模板特化和虚函数本质上都在解决同一件事：**选择问题**。多态把“同一外表”留给调用者，把“选哪种形态”移走；C++ 的优势是能把这份选择放到**预处理期、编译期、链接期或运行期**。设计时先问清楚决定什么时候才知道、成本在哪里，再选合适的时刻，而不是条件反射地写模板或虚函数。
+
 ## 先问谁会增加什么
 
 把选择从调用者移走后，谁来组合行为，什么时候知道选择结果？
@@ -28,52 +30,110 @@
 
 将复杂推导拆为前一步输出能直接喂给后一步的变换（借鉴偏应用 `Curry`、串联组合 `Compose` / `pipeline` 和按需延迟求值的思路；只有类型列表等真正需要时才封装通用管道）。先写具体输入和期望结果，再决定用值还是类型。只计算值时先试 `constexpr` 函数。若结果决定类型、布局或合法性，可用类型列表，先把每个声明映射到一组类型，再展开、按首次出现去重，最后生成所需的元组或分派表。
 
-例子中第一条路线同时需要 B、C，第二条根据运行条件在 C、D 中选择。静态候选列表只记录一次 C，运行时两条路线都可能在使用它。节点仅有整数编号，用一个小型定长结果就能检验静态推导。
+假设一个模块有两条依赖路线，共用同一个 `cache` 服务：
+
+```text
+主路线 (primary) ──► auth, cache       （两个同时需要）
+备用路线 (backup) ──► cache 或 disk     （运行期二选一）
+```
+
+我们要解决的是同一份声明里的两件事，**别混在一起**：
+
+1. **编译期（静态去重清单）**：最多会用到哪些服务？合并去重得到 `{auth, cache, disk}`（共 3 项），这样只需为每个服务准备 **1** 个管理槽位，不用给 `cache` 建两份。
+2. **运行期（动态引用计数）**：当前有几条路线在用 `cache`？两条都在用时计数为 2；`backup` 切去 `disk` 后计数降为 1，**`cache` 仍不能销毁**；两条都释放、计数归零时才能停止。
+
+这里节点只是同类型的枚举值，所以按“非泛型能解决就不用泛型”的原则，先用 `constexpr` 函数完成编译期计算；只有当每个节点是不同的 C++ 类型、结果要直接决定 `std::tuple<Auth, Cache, Disk>` 这类对象布局时，才升级成类型列表去重。
 
 ```cpp
 #include <array>
 #include <cassert>
 #include <cstddef>
 
-enum class Node { B, C, D };
-using Route = std::array<Node, 2>;
-constexpr Route forked{Node::B, Node::C};
-constexpr Route either{Node::C, Node::D};
+enum class Service { auth, cache, disk };
 
-struct Candidates {
-    std::array<Node, 4> nodes{};
+template<std::size_t Max>
+struct ServiceList {
+    std::array<Service, Max> items{};
     std::size_t size = 0;
-    constexpr void add(Node n) {
+
+    constexpr void add(Service s) {
         for (std::size_t i = 0; i < size; ++i)
-            if (nodes[i] == n) return;
-        nodes[size++] = n;
+            if (items[i] == s) return;
+        items[size++] = s;
+    }
+
+    constexpr std::size_t index_of(Service s) const {
+        for (std::size_t i = 0; i < size; ++i)
+            if (items[i] == s) return i;
+        return size;  // 未登记
     }
 };
 
-constexpr Candidates direct(Route first, Route second) {
-    Candidates out;
-    for (auto n : first) out.add(n);
-    for (auto n : second) out.add(n);
-    return out;
+constexpr auto collect_services(const std::array<Service, 2>& primary,
+                                const std::array<Service, 2>& backup) {
+    ServiceList<4> unique;
+    for (auto s : primary) unique.add(s);
+    for (auto s : backup) unique.add(s);
+    return unique;
 }
 
+struct ServiceRefs {
+    explicit constexpr ServiceRefs(const ServiceList<4>& table) : table_(table) {}
+
+    constexpr void acquire(Service s) { ++refs_[index(s)]; }
+    constexpr void release(Service s) {
+        auto i = index(s);
+        assert(refs_[i] > 0);
+        --refs_[i];
+    }
+    constexpr int count(Service s) const { return refs_[index(s)]; }
+
+private:
+    constexpr std::size_t index(Service s) const {
+        auto i = table_.index_of(s);
+        assert(i < table_.size);
+        return i;
+    }
+
+    ServiceList<4> table_;
+    std::array<int, 4> refs_{};
+};
+
 int main() {
-    constexpr auto all = direct(forked, either);
-    static_assert(all.size == 3 && all.nodes[0] == Node::B &&
-                  all.nodes[1] == Node::C && all.nodes[2] == Node::D);
-    static_assert(direct(forked, forked).size == 2);
-    auto uses = [](Node target, bool use_c) {
-        int count = 0;
-        for (auto n : forked) count += n == target;
-        return count + (either[use_c ? 0 : 1] == target);
-    };
-    assert(uses(Node::C, true) == 2);
-    assert(uses(Node::C, false) == 1);
+    constexpr std::array<Service, 2> primary{Service::auth, Service::cache};
+    constexpr std::array<Service, 2> backup{Service::cache, Service::disk};
+
+    // 编译期推导去重清单：{auth, cache, disk}
+    constexpr auto unique = collect_services(primary, backup);
+    static_assert(unique.size == 3);
+    static_assert(unique.items[0] == Service::auth);
+    static_assert(unique.items[1] == Service::cache);
+    static_assert(unique.items[2] == Service::disk);
+
+    // 重复声明同一路线也只保留 2 个槽位
+    constexpr std::array<Service, 2> same_primary{Service::auth, Service::cache};
+    static_assert(collect_services(primary, same_primary).size == 2);
+
+    // 运行期跟踪实际占用：backup 切到 disk 后，cache 仍被 primary 持有
+    ServiceRefs refs{unique};
+    refs.acquire(Service::auth);
+    refs.acquire(Service::cache);   // primary 持有
+    refs.acquire(Service::cache);   // backup 当前也选了 cache
+    assert(refs.count(Service::cache) == 2);
+
+    refs.release(Service::cache);   // backup 从 cache 切换到 disk
+    refs.acquire(Service::disk);
+    assert(refs.count(Service::auth) == 1);
+    assert(refs.count(Service::cache) == 1);  // 仍存活
+    assert(refs.count(Service::disk) == 1);
+
+    refs.release(Service::cache);   // primary 也释放后才归零
+    assert(refs.count(Service::cache) == 0);
 }
 ```
 
-这里容量 4 来自两个固定长度为 2 的输入。扩展为任意输入时从声明推导上界或显式检查溢出。候选集合不等于当前活跃集合，也不能证明图无环或节点可达。若还需要知道哪些节点发出边，应从源节点声明另行推导。
+这里的容量 4 来自两个固定长度为 2 的输入。扩展为任意输入时，从声明推导上界或显式检查溢出。静态清单只说明“可能用到哪些槽位”，不代表当前活跃集合，也不能证明依赖无环或可达。若还需要追踪哪些路线发出了边，应从源节点声明另行推导。
 
-需要管理资源时，每条边记录是否已获得引用。相同分支重复构建应保持计数不变。切换分支要成对处理释放和获取，验证其中一条路线切走后共享目标仍有效。若构建新分支可能失败，按协议决定先准备后提交，或允许退回空态。
+真实资源管理里，每条边要记录自己是否已持有引用：同一分支重复构建时不应重复加计数；切换分支要成对释放旧目标并获取新目标；若获取新目标可能失败，按协议决定先准备后提交，或允许退回空态。
 
 同理，路由表、指令分派和字段映射都可由一份声明派生索引与校验。若结构来自运行期配置，解析时构造并验证即可。反复出现稳定的组合语法才考虑 DSL。用典型规模比较编译耗时、产物体积、诊断可读性与运行收益。
