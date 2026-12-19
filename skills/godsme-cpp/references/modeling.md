@@ -1,0 +1,126 @@
+# 领域建模与容器选型
+
+## 先把一条调用路径写完整
+
+拿一个真实请求，从输入一直追到状态变更和查询。写出业务上必须始终成立的一句话。例如“任务只能完成一次，完成时必须同时记录结果码和耗时”。先试着让现有接口违反它。
+
+| 调用端的迹象 | 风险 | 最小处理 |
+|---|---|---|
+| 构造后每处都按顺序调一串 setter | 构造和使用之间有半成品 | 让必需数据进入构造函数。输入可失败时先解析和校验，再交给工厂 |
+| 多处读取状态、判断、写回关联字段 | 增加一个条件要同步改多处，失败可能只写了一半 | 把判断和提交放进拥有状态的操作，返回调用者需要的结果 |
+| 把 setter 改成同义的 update，参数仍允许任意改状态 | 调用者仍需知道全部迁移规则 | 用调用者的目的命名，如 `finish(report)`，由实现检查能否执行 |
+| 对每个字段只做原样读写，没有跨字段业务约束 | 样板接口增加维护成本 | 内部数据记录直接用具名成员。已有公开 API、生成代码或绑定协议按兼容要求保留 |
+| 只有一个表示“开启”的独立开关，需求允许随时切换 | 过度建模会让简单调用变复杂 | 允许 `set_enabled(bool)`。若切换涉及资源申请或失败，再表达启动和停止语义 |
+
+读操作本身有价值。例如页面查询任务进度、日志读取 ID、序列化导出快照。让查询只返回必要信息。若把一串 setter 合为一个方法，仍要检查异常后的状态，以及并发下是否共享同一同步边界。
+
+## 一条数据的字段和一批数据的索引分开选
+
+先列举两个真实的键。若键是程序约定的字段名，错误拼写应该尽量在编译期被发现。若键是输入中的租户、任务编号或用户标签，要考虑它们在运行时如何增加、查找和删除。固定的字段也能装下动态集合，例如 `struct JobSpec { std::chrono::milliseconds timeout; std::vector<std::string> tags; };`。
+
+| 真实需求 | 先考虑 | 要检查的边界 |
+|---|---|---|
+| JSON、配置或协议中的固定字段 | 边界解析成具名类型，内部直接访问 | 区分缺失、零和错误格式。窄化前校验范围。单位转换只做一次 |
+| 未知扩展字段必须原样透传 | 保留动态扩展区或原始表示 | 字典可能丢失重复键、原顺序或精确文本，先核对往返要求 |
+| 数量固定、下标稠密 | `std::array` 或编译期表 | 枚举可能稀疏或带外部非法值，下标转换先校验 |
+| 运行期增长、主要顺序扫描 | `std::vector` | 扩容导致旧地址失效，删除可能移动后续元素 |
+| 少量数据、批量构建后多次查询 | 线性查找或排序后的连续数组。C++23 且库支持时可评估 `std::flat_map` | 计入维护排序、插入移动和迭代器失效的成本 |
+| 动态键、区间查找或有序输出 | `std::map`。若只在导出时排序，另比较导出时排序的成本 | 约定比较规则、端点、重复键。需要同键多条时保留多值语义 |
+| 动态键、频繁按键定位、无顺序要求 | `std::unordered_map` | 平均常数时间不能保证尾延迟。检查哈希和相等关系、扩容及内存预算 |
+
+用 `find` 做允许缺失的读取。约定必须存在且允许异常时可用 `at`。若缺失即创建才使用 `operator[]`。区分“已存在就拒绝”的 `try_emplace` 和“已存在就覆盖”的 `insert_or_assign`。考虑替换容器前，检查是否有调用方长期持有地址或迭代器。哈希表重哈希会使迭代器失效，指向未删除元素的指针和引用仍有效。
+
+## 把字符串字段表改成有序任务簿
+
+任务按动态编号登记。读未知编号不能创建任务。需要从某个编号起查第一条已登记任务，所以保留有序索引。耗时允许为零，负值无效。已完成的报告不能被第二次写入覆盖。
+
+下面的反例会在读取时创建记录，也允许“已完成但没有报告”。若调用者还要解释空字符串、单位和重复完成，规则会继续分散。
+
+```text
+auto& fields = jobs[id];
+if (fields["done"] != "true") {
+    fields["done"] = "true";
+    fields["code"] = code_text;
+    fields["elapsed_ms"] = duration_text;
+}
+```
+
+让任务簿负责查找，让任务负责完成规则。只有待完成和已完成两个状态，报告本身的有无就能表达状态，无需另存标志。下面用串行调用演示，假定单个任务编号非负且已在输入边界完成转换。
+
+```cpp
+#include <cassert>
+#include <chrono>
+#include <map>
+#include <optional>
+
+using JobId = unsigned;
+struct Report {
+    int code;
+    std::chrono::milliseconds elapsed;
+};
+
+enum class Finish { ok, unknown, already_done, invalid_duration };
+
+class Job {
+    std::optional<Report> report_;
+public:
+    Finish finish(Report report) {
+        if (report_) return Finish::already_done;
+        if (report.elapsed.count() < 0) return Finish::invalid_duration;
+        report_ = report;
+        return Finish::ok;
+    }
+
+    std::optional<Report> report() const { return report_; }
+};
+
+class Jobs {
+    std::map<JobId, Job> jobs_;
+public:
+    bool add(JobId id) { return jobs_.try_emplace(id).second; }
+
+    Finish finish(JobId id, Report report) {
+        auto it = jobs_.find(id);
+        if (it == jobs_.end()) return Finish::unknown;
+        return it->second.finish(report);
+    }
+
+    std::optional<JobId> first_at_or_after(JobId id) const {
+        auto it = jobs_.lower_bound(id);
+        if (it == jobs_.end()) return std::nullopt;
+        return it->first;
+    }
+
+    std::optional<Report> report_for(JobId id) const {
+        auto it = jobs_.find(id);
+        if (it == jobs_.end()) return std::nullopt;
+        return it->second.report();
+    }
+};
+
+int main() {
+    using namespace std::chrono_literals;
+    Jobs jobs;
+    auto added = jobs.add(9);
+    assert(added);
+    auto missing = jobs.finish(4, {0, 0ms});
+    assert(missing == Finish::unknown);
+    assert(!jobs.report_for(4) && jobs.first_at_or_after(4) == 9);
+
+    added = jobs.add(4);
+    assert(added && jobs.first_at_or_after(4) == 4);
+    assert(jobs.first_at_or_after(5) == 9 && !jobs.first_at_or_after(10));
+    auto bad = jobs.finish(4, {7, -1ms});
+    assert(bad == Finish::invalid_duration && !jobs.report_for(4));
+    auto done = jobs.finish(4, {0, 0ms});
+    assert(done == Finish::ok);
+    auto duplicate = jobs.finish(4, {7, 12ms});
+    assert(duplicate == Finish::already_done);
+    added = jobs.add(4);
+    assert(!added);
+    auto saved = jobs.report_for(4);
+    assert(saved && saved->code == 0 && saved->elapsed == 0ms);
+}
+```
+
+这里 `report_for` 只回答“有没有可展示的报告”，未知和未完成都返回空。若调用方必须区分两者，改用明确的查询结果。若以后允许取消且要记录原因，重新评估 `variant<Pending, Report, Cancelled>`。若只有一个调用点且任务无需独立维护规则，可把操作直接放到任务簿里。不要从这个例子推出每张表都要套两层类。
