@@ -57,58 +57,79 @@ int main() {
 类是为了**模块化**（按变化原因拆成高内聚的小角色类），对象是**领域概念的直接映射**（运行时承载完整身份的大对象）。先按变化原因划分类，再按身份和寿命组合对象。
 
 1. 找出每个角色独立维护的不变量和需要的最小协作能力。避免按字段机械拆类，让协作者反复读写同一份内部状态。
-2. 必须共享身份且同生共死的角色，合进同一个大对象，让构造/装配处决定组合方式，客户只接触所需角色接口。若各部分身份或寿命不同，则用成员/委托表达独立所有者。
+2. 必须共享身份且同生共死的角色，合进同一个大对象，让构造/装配处决定组合方式，客户只接触所需操作。若各部分身份或寿命不同，则用成员/委托表达独立所有者。
 
 例如，一个消息会话可由业务处理、调度、定时三个角色组成。创建入口决定阻塞还是非阻塞，返回同一种会话句柄。业务只能发消息。调度器通过内部的可恢复接口唤醒会话。定时器在会话退出时清理。切换调度方式应只影响装配和调度实现，无需重写消息处理。
 
-### 多角色共享身份时：继承树倒置优于委托
+### 用非公开多重继承组合内部角色
 
-当多个角色共享同一对象身份与寿命，且最终组合对象类**不含自身业务逻辑**（仅做角色装配，不对基类形成白盒耦合）时，**多重继承（继承树倒置）优于委托**：
+继承树倒置把各自承担业务的角色组合到同一个对象里。最终对象只装配依赖、选择对外操作，业务规则仍由角色维护。**角色之间需要协作，不代表外部调用者需要把对象转换成任一角色。** 对每个基类分别选择访问级别，尤其注意 `struct` 省略继承访问符时默认公开。
 
-- **组合与调用更简洁**：无需为每个角色编写转发（Middle Man）或角色 getter，对象自动转为各角色接口；代价是语言上无法阻止客户看见具体角色基类，需靠约定只按抽象角色访问。
-- **内存与装配成本更低**：角色间依赖改用纯虚工厂方法（不持有引用成员），无论依赖多少其他角色都只共享一个 `vptr`，消除角色构造顺序问题；每个角色获取函数在对象类只需实现一次（`Once For All`），外部角色也在对象构造时注入一次即可。
-- **菱形继承不用 `virtual` 继承**：先避免不合理的菱形；若设计上自然产生，每个角色需要独立副本时就各自保留，需要共享数据时则改用委托。
-- **何时改回委托**：角色拥有独立身份或不同生命周期时，或性能剖析确实证明热点处直接引用优于虚函数 getter 时。
+| 需求 | 选择 | 检验方式 |
+| --- | --- | --- |
+| 组合对象内部需要角色实现 | `private` 继承，按需用 `using` 公开个别操作 | 客户能调用选定的操作，不能隐式转成角色，也不能直接调用内部写操作 |
+| 中间装配类需要把角色留给后续派生类使用 | `protected` 继承，把依赖限制在继承层次内 | 派生类能继续装配，普通调用者仍不能直接转换。不要为假想的扩展预留访问权 |
+| 客户确实要经由某个基类操作对象 | 单独评估 `public` 继承，验证可替换性 | 能用基类契约解释所有公开行为，其他实现角色继续隐藏 |
+| 某部分要独立生存、运行时替换，或仅需调用它的公开方法 | 成员、显式借用或委托 | 独立说明其所有权和替换时机，无需开放继承关系 |
+
+下面的会话按约定只记录最近一次非零结果。客户可以上报执行结果、查询最近失败，但不能绕过执行规则直接改写记录。`Worker` 通过一个内部访问函数获得所需角色，`Session` 在有访问权的位置完成转换。
 
 ```cpp
-struct Notifier {
-    virtual void notify(int code) = 0;
-    virtual ~Notifier() = default;
+#include <cassert>
+#include <optional>
+#include <type_traits>
+
+struct FailureLog {
+    void record(int code) { last_ = code; }
+    std::optional<int> last_failure() const { return last_; }
+
+private:
+    std::optional<int> last_;
 };
 
 struct Worker {
-    void run(int code) { get_notifier().notify(code); }
-    virtual ~Worker() = default;
+    void complete(int code) {
+        if (code != 0) failure_log().record(code);
+    }
+
+protected:
+    ~Worker() = default;
 
 private:
-    virtual Notifier& get_notifier() = 0;  // 仅声明依赖，不占引用成员空间
+    virtual FailureLog& failure_log() = 0;
 };
 
-struct Logger : Notifier {
-    void notify(int code) override { last_code = code; }
-    int last_code = 0;
-};
+struct Session final : private Worker, private FailureLog {
+    using Worker::complete;
+    using FailureLog::last_failure;
 
-struct Session : Worker, Logger {
 private:
-    Notifier& get_notifier() override { return *this; }  // Once For All
+    FailureLog& failure_log() override { return *this; }
 };
+
+static_assert(!std::is_convertible_v<Session&, Worker&>);
+static_assert(!std::is_convertible_v<Session&, FailureLog&>);
+
+int main() {
+    Session a, b;
+    assert(!a.last_failure());
+    a.complete(7);
+    a.complete(0);
+    assert(a.last_failure() == 7);
+    assert(!b.last_failure());
+}
 ```
 
-若代码库里这类角色装配很普遍，可用一对薄宏收敛样板（例如 `#define USE_ROLE(Role) virtual Role& get_##Role() = 0`、`#define IMPL_ROLE(Role) Role& get_##Role() override { return *this; }`）；若需要只读访问，再补充对应的 `const` 重载。
+单独尝试 `Session s; s.record(0);`，应因访问受限而编译失败。这里 `protected` 修饰的是析构函数，限制通过基类直接销毁对象。只有写在基类列表中的访问符才决定继承方式。`Session` 已经是 `final`，没有后续装配者，两个实现角色都用 `private`。
 
-在内存受限的系统中，可以把组合后的大对象作为整体放入对象池，避免为每个小角色单独分配内存并提升数据局部性。选型时在目标平台比较对象大小、分配次数和访问成本。构造和析构期间，避免调用依赖其他角色已就绪的虚函数。
+已有项目若用 `USE_ROLE` 和 `IMPL_ROLE` 生成重复的角色访问函数，检查展开后的访问级别、返回类型和寿命。少量装配直接写明依赖即可。
 
-### 私有继承：内部 IS-A，外部隐藏
+### 组合时仍要核对的约束
 
-`private` 继承在外部隐藏了基类关系，但在类内部仍然保有 `IS-A` 关系。它适合以下场景：
-
-- **实现内部回调接口（“越狱”）**：如对象自身 `private` 继承定时器或监听接口并把 `this` 注册给服务，既不污染公开 API，也避免额外派生类或 `friend` 破坏封装。
-- **部分暴露接口（反扩展）**：用 `using Base::f;` 复用所需方法，省去机械的委托转发代码。
-- **隐藏仅内部协作的角色**：在多角色对象中 `private` 继承内部角色（外部不可见，其他角色仍通过 `USE_ROLE` 获取）。
-- **封装遗留 C 结构体**：无权修改共享头文件时，在子系统边界内通过无额外数据的 `private` 继承补充封装方法；若涉及强转跨越边界，须核对布局、严格别名和对象寿命约束。
-
-公开继承要兑现外部可替换性。无论公有还是私有继承，都要检查回调注册时对象是否已构造完、注销后是否仍有在途回调，以及重复基类和销毁顺序的影响。
+- **构造和销毁。** 角色访问函数可以省去互存引用的装配步骤。示例中的非虚直接基类仍按基类列表顺序构造、逆序析构。等对象完整建立后再开始跨角色调用，退出时先处理在途回调。
+- **内存和性能。** 组合对象可以整体放入对象池，成员组合也能做到。对目标平台测量对象大小、分配次数、局部性和实际热点，不能仅凭继承方式推断收益。
+- **重复基类。** 先判断重复的角色是否需要独立状态。若需要共享同一份状态，明确唯一所有者，再比较显式委托和虚继承的构造责任。
+- **回调与遗留类型。** 内部回调可通过私有继承实现，由对象自己注册。对已有的 C 结构体，优先用显式适配器。即使派生类没有新增数据成员，也不能据此把普通基类对象当成派生对象使用。
 
 ## 何时保留直接依赖
 
