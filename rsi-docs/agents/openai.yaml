@@ -1,4 +1,4 @@
 interface:
   display_name: "RSI Docs · 软件工程文档与递归自我改善"
-  short_description: "核验跨仓文档与代码，把已验证的排查经验用于下一次任务，支持 Agent RSI"
-  default_prompt: "请用 $rsi-docs 核对当前任务的文档和代码，按需更新结论，并提炼下次可以复用的验证方法。"
+  short_description: "开发前复用已有知识，验证后主动修正文档并沉淀经验，支持 Agent RSI"
+  default_prompt: "请用 $rsi-docs 先查找本次任务能复用的知识，完成后结合实际改动和验证结果修正过期结论，按需回写新经验。"
