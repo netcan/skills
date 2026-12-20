@@ -1,3 +1,15 @@
+---
+title: <主题> 的 <设计问题>
+status: active
+verified_at: YYYY-MM-DD
+tags: []
+sources:
+  - repo: <repo-id>
+    branch: <branch>
+    commit: "<commit-id>"
+    paths: [<relative/path/>]
+---
+
 # <主题> 的 <设计问题>
 
 ## 结论与适用范围

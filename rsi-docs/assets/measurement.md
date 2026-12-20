@@ -1,3 +1,15 @@
+---
+title: <日期> <实验或回放场景>
+status: active
+verified_at: YYYY-MM-DD
+tags: []
+sources:
+  - repo: <repo-id>
+    branch: <branch>
+    commit: "<commit-id>"
+    paths: [<relative/path/>]
+---
+
 # <日期> <实验或回放场景>
 
 ## 问题与验收条件

@@ -69,8 +69,9 @@ def plan_init(args):
             require_root(root)
         if missing:
             prefix = b"\n" if before and not before.endswith(b"\n") else b""
+            header = [] if "# rsi-docs defaults" in current else ["# rsi-docs defaults"]
             with ignore.open("ab") as output:
-                output.write(prefix + ("\n".join(missing) + "\n").encode("utf-8"))
+                output.write(prefix + ("\n".join(header + missing) + "\n").encode("utf-8"))
     return result, 0
 
 
@@ -109,7 +110,7 @@ def inspect_source(args):
                    unstaged=diff(), untracked=paths_from(git(
                        root, "ls-files", "--others", "--exclude-standard", "-z", "--", *paths)))
     ancestor = git(root, "merge-base", "--is-ancestor", base, head, allow=(0, 1)).returncode == 0
-    review = (not ancestor or branch is None or
+    review = (not ancestor or
               (args.branch is not None and branch != args.branch) or any(changes.values()))
     result = dict(status="review" if review else "no-diff", repo=str(root), paths=paths,
                   recorded=base, head=head, recorded_branch=args.branch, branch=branch,

@@ -1,3 +1,14 @@
+---
+title: <可检索的现象与触发条件>
+status: unverified
+tags: []
+sources:
+  - repo: <repo-id>
+    branch: <branch>
+    commit: "<commit-id>"
+    paths: [<relative/path/>]
+---
+
 # <可检索的现象与触发条件>
 
 ## 现象与影响

@@ -4,9 +4,15 @@
 *.jpeg
 *.gif
 *.webp
+*.bmp
+*.heic
 *.mp4
 *.mov
 *.avi
+*.mkv
+*.h264
+*.h265
+*.yuv
 *.wav
 *.zip
 *.tar
@@ -21,7 +27,20 @@
 *.db
 *.sqlite*
 
+# 敏感凭据
+.env
+*.pem
+*.key
+*.p12
+
 # 临时/构建产物
 *.tmp
 *.log.raw
+__pycache__/
+*.pyc
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
 .DS_Store

@@ -40,8 +40,8 @@ python3 scripts/doc_repo.py check /work/camera-driver def5678 --branch develop -
 | 退出码 | 含义 | 下一步 |
 | --- | --- | --- |
 | 0 · `no-diff` | 所查范围未发现差异 | 检查范围外依赖、构建产物、设备、输入和协议是否变化 |
-| 1 · `review` | 路径变化、记录提交不是当前祖先或分支上下文不一致 | 阅读相关差异，核对符号和行为。未能确认祖先关系时也按需复核 |
-| 2 · `unavailable` 或参数错误 | 仓库、对象、路径或工具不可用 | 检查路径映射、浅克隆、缺失提交和参数，说明缺口。不能据此判定已过期或仍有效 |
+| 1 · `review` | 路径变化、记录提交不是当前祖先，或指定了 `--branch` 但当前分支不匹配（含分离 HEAD） | 阅读相关差异，核对符号和行为。未指定 `--branch` 且分离 HEAD 恰好位于记录提交且无差异时返回 0。未能确认祖先关系时也按需复核 |
+| 2 · `unavailable` 或参数错误 | 仓库、对象、路径或工具不可用（含 `--path` 在记录提交尚不存在） | 检查路径映射、浅克隆、缺失提交、路径拼写（或是否为后来新增）和参数，说明缺口。不能据此判定已过期或仍有效 |
 
 输出中的 `committed` 比较锚点和当前 HEAD，`staged` 比较 HEAD 和索引，`unstaged` 比较索引和工作区，`untracked` 列出未被忽略的新文件。忽略的生成物、外部依赖、其他目录和真实部署情况需要另查。源仓只有部分可用时，只确认能核实的部分。
 
@@ -51,9 +51,9 @@ python3 scripts/doc_repo.py check /work/camera-driver def5678 --branch develop -
 git status --short --branch --untracked-files=all
 git rev-parse HEAD
 git merge-base --is-ancestor abc1234 HEAD
-git diff --name-status abc1234 HEAD -- src/replay/ tests/replay/
-git diff --cached --name-status HEAD -- src/replay/ tests/replay/
-git diff --name-status -- src/replay/ tests/replay/
+git --literal-pathspecs diff --name-status abc1234 HEAD -- src/replay/ tests/replay/
+git --literal-pathspecs diff --cached --name-status HEAD -- src/replay/ tests/replay/
+git --literal-pathspecs diff --name-status -- src/replay/ tests/replay/
 ```
 
 若验证依赖未提交代码，注明基准提交、相关改动和实际输入。不要把工作区结果归给干净的 HEAD。提交后核对最终变更与测试时的差异，必要时重跑。
