@@ -122,7 +122,8 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init", help="Preview or create a dedicated documentation repository")
-    init.add_argument("root", help="Confirmed docs directory, e.g. ~/.docs")
+    init.add_argument("root", nargs="?", default=os.environ.get("SOFTWARE_DOCS_ROOT") or "~/docs",
+                      help="Docs directory (default: SOFTWARE_DOCS_ROOT or ~/docs)")
     init.add_argument("--apply", action="store_true", help="Create repo if absent and append missing ignore rules")
     check = commands.add_parser("check", help="Compare one source with the recorded commit, without changing it")
     check.add_argument("repo", help="Local checkout root")
