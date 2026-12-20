@@ -1,0 +1,27 @@
+# 二进制与大文件
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.mp4
+*.mov
+*.avi
+*.wav
+*.zip
+*.tar
+*.tar.gz
+*.gz
+*.7z
+*.zst
+*.bin
+*.dump
+*.core
+*.pcap
+*.db
+*.sqlite*
+
+# 临时/构建产物
+*.tmp
+*.log.raw
+.DS_Store
