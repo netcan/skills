@@ -122,7 +122,14 @@ int main() {
 
 单独尝试 `Session s; s.record(0);`，应因访问受限而编译失败。这里 `protected` 修饰的是析构函数，限制通过基类直接销毁对象。只有写在基类列表中的访问符才决定继承方式。`Session` 已经是 `final`，没有后续装配者，两个实现角色都用 `private`。
 
-已有项目若用 `USE_ROLE` 和 `IMPL_ROLE` 生成重复的角色访问函数，检查展开后的访问级别、返回类型和寿命。少量装配直接写明依赖即可。
+已有项目若需要用宏收敛重复的角色访问函数，常见写法如下（少量装配直接写明依赖即可）：
+
+```cpp
+#define USE_ROLE(Role)  virtual Role& get_##Role() = 0
+#define IMPL_ROLE(Role) Role& get_##Role() override { return *this; }
+```
+
+使用这类宏时，把 `USE_ROLE`/`IMPL_ROLE` 放在 `private:` 或 `protected:` 下，检查展开后的访问级别与返回对象寿命；若需要只读访问，补充对应的 `const` 重载，避免用 `const_cast` 返回可变引用。
 
 ### 组合时仍要核对的约束
 
