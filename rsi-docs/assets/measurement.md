@@ -3,11 +3,7 @@ title: <日期> <实验或回放场景>
 status: active
 verified_at: YYYY-MM-DD
 tags: []
-sources:
-  - repo: <repo-id>
-    branch: <branch>
-    commit: "<commit-id>"
-    paths: [<relative/path/>]
+sources: []  # 仅添加已核实的代码仓与提交。构建号和日志出处写在正文。
 ---
 
 # <日期> <实验或回放场景>
@@ -18,7 +14,7 @@ sources:
 
 ## 可复现条件
 
-<基线与候选提交组合、构建参数、设备代号、负载、输入标识、执行命令、采样次数。>
+<已知的基线和候选版本、构建参数、设备代号、负载、输入标识、执行命令及采样次数。用日志计算时注明脱敏样本出处、时间范围和计算方法。>
 
 ## 结果与限制
 
