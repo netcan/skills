@@ -1,4 +1,0 @@
-interface:
-  display_name: "软件工程文档与验证"
-  short_description: "检索本地软件文档，核验跨仓实现与测试，按需沉淀可复用的工程知识"
-  default_prompt: "请用 $software-docs 查阅当前任务的本地文档，核对相关代码和验证证据，按需更新长期结论。"
